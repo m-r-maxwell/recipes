@@ -43,6 +43,17 @@ jobs:
           submodules: recursive
           fetch-depth: 0
 
+      - name: Check changed recipe bundles
+        if: github.event_name == 'pull_request' || github.event_name == 'push'
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha || github.event.before }}
+        run: |
+          if ! git cat-file -e "${BASE_SHA}^{commit}" 2>/dev/null; then
+            echo "::error::Cannot resolve the recipe preflight base commit: ${BASE_SHA}"
+            exit 2
+          fi
+          python3 recipe_preflight.py --base "$BASE_SHA" .
+
       - name: Setup Node.js
         uses: actions/setup-node@v4
         with:
