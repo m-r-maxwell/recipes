@@ -1,6 +1,14 @@
 version: '3'
 
 tasks:
+  preflight:
+    desc: Check new and changed recipes (compared with the local origin/main baseline)
+    cmds:
+      - python3 recipe_preflight.py .
+  preflight:all:
+    desc: Audit all recipe bundles, including unchanged recipes
+    cmds:
+      - python3 recipe_preflight.py --all .
   serve:
     desc: Serve the site
     aliases:
