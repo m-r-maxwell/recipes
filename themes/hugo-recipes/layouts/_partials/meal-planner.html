@@ -1,0 +1,52 @@
+  <h1>Meal Planner</h1>
+  <p>Select one serving per meal, up to four recipes, and see their combined nutrition.</p>
+  {{ $indexURL := "index.json" | relURL }}
+  {{ with .Site.Home.OutputFormats.Get "JSON" }}{{ $indexURL = .RelPermalink }}{{ end }}
+
+  <form id="planner-controls" data-index-url="{{ $indexURL }}" novalidate>
+    <div>
+      <div id="planner-tag-label">Tags</div>
+      <div id="planner-tag-help">Require every selected dietary tag. If you also select other tags, a recipe must match at least one of those. Dietary tags reflect the recipe labels; check ingredients for allergens.</div>
+      <div id="planner-tags-list" class="tags-list" role="group" aria-labelledby="planner-tag-label" aria-describedby="planner-tag-help"></div>
+    </div>
+
+    <div>
+      <label for="planner-count">Meals:</label>
+      <select id="planner-count">
+        <option value="1">1</option>
+        <option value="2">2</option>
+        <option value="3">3</option>
+        <option value="4">4</option>
+      </select>
+    </div>
+
+    <div>
+      <label for="planner-calories">Target calories (total, optional):</label>
+      <input id="planner-calories" type="number" min="1" step="1" placeholder="e.g. 2000" aria-describedby="planner-status" />
+    </div>
+
+    <div>
+      <label for="planner-strategy">Strategy:</label>
+      <select id="planner-strategy">
+        <option value="closest">Closest to calories</option>
+        <option value="high-protein">Highest protein</option>
+        <option value="balanced">Balanced macros</option>
+      </select>
+    </div>
+
+    <div>
+      <button id="planner-generate" type="submit" disabled>Generate</button>
+    </div>
+  </form>
+
+  <section id="planner-results">
+    <p id="planner-status" role="status">Loading recipes…</p>
+    <h2>Selections</h2>
+    <ul id="planner-list"></ul>
+
+    <h2>Totals</h2>
+    <div id="planner-totals"></div>
+  </section>
+
+  <noscript>The meal planner needs JavaScript.</noscript>
+  <script src="{{ "js/meal-planner.js" | relURL }}" defer></script>
