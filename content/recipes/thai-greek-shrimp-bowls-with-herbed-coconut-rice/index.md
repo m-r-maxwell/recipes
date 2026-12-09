@@ -5,7 +5,13 @@ draft = false
 tags = ["Shrimp","Dinner"]
 +++
 
+## Macros
+
 495 Cals, 42g Protein, 39g Carbs, 20g Fat per meal
+
+## Servings
+
+Not specified in the original recipe.
 
 ## Ingredients
 

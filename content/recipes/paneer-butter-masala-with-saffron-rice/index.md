@@ -5,7 +5,13 @@ draft = false
 tags = ["Vegetarian","Dinner","Indian"]
 +++
 
+## Macros
+
 510 Cals, 26g Protein, 42g Carbs, 27g Fat per meal
+
+## Servings
+
+Not specified in the original recipe.
 
 ## Ingredients
 

@@ -6,7 +6,13 @@ tags = ["Chicken","Dinner","Japanese","Rice Cooker"]
 servings = "2"
 +++
 
-**Servings:** 2
+## Macros
+
+Not provided in the original recipe.
+
+## Servings
+
+2
 
 ## Ingredients
 

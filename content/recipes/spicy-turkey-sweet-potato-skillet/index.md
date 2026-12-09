@@ -5,7 +5,13 @@ draft = false
 tags = ["Turkey","Dinner"]
 +++
 
+## Macros
+
 495 Cals, 44g Protein, 33g Carbs, 23g Fat per meal
+
+## Servings
+
+Not specified in the original recipe.
 
 ## Ingredients
 

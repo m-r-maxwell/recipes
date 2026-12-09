@@ -6,9 +6,13 @@ tags = ["Chicken","Dinner","Mexican"]
 servings = "4"
 +++
 
-**Servings:** 4
+## Macros
 
 505 Cals, 45g Protein, 40g Carbs, 19g Fat
+
+## Servings
+
+4 burritos
 
 ## Ingredients
 
