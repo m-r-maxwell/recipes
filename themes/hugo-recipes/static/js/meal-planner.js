@@ -1,310 +1,242 @@
-// Minimal Meal Planner
-// - Loads /index.json (site list.json) to get recipes and tags
-// - Lets user pick tags and number of meals (1-4)
-// - Picks random recipes matching selected tags and shows aggregated macros
+'use strict';
 
-async function loadData() {
-  let base = '/';
-  const script = Array.from(document.scripts).find(el =>
-    el.src && /\/js\/meal-planner(?:\.|$)/.test(el.src)
-  );
-  if (script) {
-    base = new URL(script.src, window.location.origin)
-      .pathname.replace(/\/js\/meal-planner.*$/, '/');
+// Keep these functions DOM-free for the planner regression tests.
+const METRICS = ['calories', 'protein', 'carbs', 'fat'];
+const DIETARY_TAGS = /^(?:gluten-free|dairy-free|egg-free|nut-free|peanut-free|soy-free|vegan|vegetarian|pescatarian|halal|kosher)$/i;
+
+function known(value) {
+  return typeof value === 'number' && Number.isFinite(value) && value >= 0;
+}
+
+function parseMacros(content, structured) {
+  const result = Object.fromEntries(METRICS.map(key => [key, null]));
+  // Front matter nutrition is authoritative and defined as per serving.
+  if (structured && typeof structured === 'object' && !Array.isArray(structured)) {
+    if (structured.basis && structured.basis !== 'per-serving') return result;
+    for (const key of METRICS) {
+      if (known(structured[key])) result[key] = structured[key];
+    }
+    return result;
   }
 
-  const resp = await fetch(base + 'index.json');
-  if (!resp.ok) throw new Error(`Failed to load meal data: ${resp.status}`);
-  return resp.json();
+  // Legacy pages use human-readable headers before Ingredients. Do not look in
+  // search summaries, ingredients, instructions, or notes for nutrient values.
+  const [prefix] = String(content || '').split(/\b(?:ingredients|instructions|directions|steps)\b/i, 1);
+  const block = prefix.slice(0, 800).replace(/\u00a0/g, ' ');
+  if (/\b(?:whole batch|half the batch|entire (?:recipe|batch)|per batch|total calories|with broth|with eggs)\b/i.test(block)) return result;
+
+  // Match whole numeric tokens. A range is not a point estimate; a decimal or
+  // thousands separator cannot lead to a substring match.
+  const num = '(?:\\d{1,3}(?:,\\d{3})+|\\d+)(?:\\.\\d+)?';
+  const left = '(?<![\\d.,+\\-±–—])';
+  const right = '(?!\\d|[.,]\\d|\\s*(?:[-–—]|to)\\s*\\d)';
+  const number = left + '(' + num + ')' + right;
+  const labels = { calories: 'calories?|cals?|kcal', protein: 'protein', carbs: 'carbs?|carbohydrates?', fat: 'fat' };
+  for (const key of METRICS) {
+    const label = '(?:' + labels[key] + ')';
+    const unit = key === 'calories' ? '(?:\\s*(?:kcal|cals?|calories?)\\b)?' : '(?:\\s*g\\b)?';
+    const suffix = key === 'calories' ? '\\s*' : '\\s*g\\s*';
+    const before = new RegExp(number + suffix + '\\b' + label + '\\b(?!\\s*:|[\\s-]+(?:free|powder)\\b)', 'gi');
+    const after = new RegExp('\\b' + label + '\\b\\s*:\\s*(?:[~≈]|approx(?:imately)?\\b\\.?|about\\b)?\\s*' + number + unit, 'gi');
+    const values = new Set([...block.matchAll(before), ...block.matchAll(after)].filter(m => {
+      return !/\d\s*(?:[-–—]|to)\s*$/i.test(block.slice(0, m.index));
+    }).map(m => Number(m[1].replaceAll(',', ''))));
+    if (values.size === 1) {
+      const value = [...values][0];
+      if (known(value)) result[key] = value;
+    }
+  }
+  return result;
 }
 
-function parseMacros(text) {
-  // crude parser: look for "NNN Calories" and "XXg Protein|Carbs|Fat"
-  const res = { calories: null, protein: null, carbs: null, fat: null };
-  const cal = text.match(/(\d{2,4})\s*Calories/i);
-  if (cal) res.calories = Number(cal[1]);
-  const prot = text.match(/(\d{1,3})g\s*Protein/i);
-  if (prot) res.protein = Number(prot[1]);
-  const carbs = text.match(/(\d{1,3})g\s*Carbs/i);
-  if (carbs) res.carbs = Number(carbs[1]);
-  const fat = text.match(/(\d{1,3})g\s*Fat/i);
-  if (fat) res.fat = Number(fat[1]);
-  return res;
+function matchesTags(item, selectedTags) {
+  const normalize = tag => String(tag).trim().toLowerCase();
+  const tags = new Set((item.tags || []).map(normalize));
+  const selected = selectedTags.map(normalize);
+  const dietary = selected.filter(tag => DIETARY_TAGS.test(tag));
+  const ordinary = selected.filter(tag => !DIETARY_TAGS.test(tag));
+  return dietary.every(tag => tags.has(tag))
+    && (!ordinary.length || ordinary.some(tag => tags.has(tag)));
 }
 
-function sumMacros(list) {
-  return list.reduce((acc, cur) => {
-    acc.calories += (cur.calories || 0);
-    acc.protein += (cur.protein || 0);
-    acc.carbs += (cur.carbs || 0);
-    acc.fat += (cur.fat || 0);
-    return acc;
-  }, { calories: 0, protein: 0, carbs: 0, fat: 0 });
+function summarize(items) {
+  return Object.fromEntries(METRICS.map(key => {
+    const values = items.map(item => item[key]).filter(known);
+    return [key, {
+      total: values.length ? values.reduce((a, b) => a + b, 0) : null,
+      known: values.length
+    }];
+  }));
 }
 
-function matchByTags(item, selectedTags) {
-  if (!selectedTags || selectedTags.length === 0) return true;
-  const tags = (item.tags || []).map(t => t.toLowerCase());
-  // OR semantics: match if item has any of the selected tags
-  return selectedTags.some(st => tags.includes(st.toLowerCase()));
+function parseTarget(raw, badInput = false) {
+  const trimmed = String(raw).trim();
+  if (badInput) return { error: 'Enter a positive whole number of calories, or leave it blank.' };
+  if (!trimmed) return { value: null };
+  const value = Number(trimmed);
+  if (!/^\d+$/.test(trimmed) || value <= 0 || !Number.isSafeInteger(value)) {
+    return { error: 'Enter a positive whole number of calories, or leave it blank.' };
+  }
+  return { value };
 }
 
-function combinations(arr, k) {
-  const results = [];
-  const combo = [];
-  function helper(start, depth) {
-    if (depth === 0) {
-      results.push(combo.slice());
+// Evaluate combinations without a calorie shortlist or allocating every
+// combination. The serving count is at most four.
+function rank(items, count, strategy, target) {
+  const values = items.map(item => METRICS.map(key => known(item[key]) ? item[key] : null));
+  const sums = [0, 0, 0, 0];
+  const seen = [0, 0, 0, 0];
+  const current = [];
+  let best = [];
+  let bestPrimary = Infinity;
+  let bestSecondary = Infinity;
+  let bestTertiary = Infinity;
+  function visit(start, remaining) {
+    if (remaining === 0) {
+      const calories = seen[0] ? Math.abs(sums[0] - target * seen[0] / count) : Infinity;
+      let primary = count - seen[0], secondary = calories, tertiary = 0;
+      if (strategy === 'high-protein') {
+        primary = count - seen[1];
+        secondary = -sums[1];
+        tertiary = calories;
+      } else if (strategy === 'balanced') {
+        primary = count * 4 - seen.reduce((a, b) => a + b, 0);
+        const goals = [target / count, 30, 50, 20];
+        const weights = [1, 2, 0.5, 0.5];
+        secondary = sums.reduce((score, sum, i) => score + weights[i] * (sum - goals[i] * seen[i]) ** 2, 0);
+      }
+      if (!best.length || primary < bestPrimary ||
+          (primary === bestPrimary && (secondary < bestSecondary ||
+          (secondary === bestSecondary && tertiary < bestTertiary)))) {
+        [bestPrimary, bestSecondary, bestTertiary] = [primary, secondary, tertiary];
+        best = current.map(index => items[index]);
+      }
       return;
     }
-    for (let i = start; i <= arr.length - depth; i++) {
-      combo.push(arr[i]);
-      helper(i + 1, depth - 1);
-      combo.pop();
+
+    for (let i = start; i <= values.length - remaining; i++) {
+      const before = sums.slice();
+      current.push(i);
+      for (let j = 0; j < values[i].length; j++) {
+        if (values[i][j] !== null) { seen[j]++; sums[j] += values[i][j]; }
+      }
+      visit(i + 1, remaining - 1);
+      current.pop();
+      for (let j = 0; j < values[i].length; j++) {
+        if (values[i][j] !== null) seen[j]--;
+        sums[j] = before[j];
+      }
     }
   }
-  helper(0, k);
-  return results;
+  if (count > 0) visit(0, count);
+  return best;
 }
 
-function scoreComboByStrategy(sum, strategy, totalTarget, count) {
-  // weights for balanced scoring
-  const wcal = 1, wprot = 2, wcarb = 0.5, wfat = 0.5;
-  if (strategy === 'high-protein') {
-    // maximize protein, prefer closer to calorie target as tie-breaker
-    return - (sum.protein || 0) + 0.001 * Math.abs((sum.calories || 0) - (totalTarget || 0));
-  }
-  if (strategy === 'balanced') {
-    const protTarget = 30 * count; // default protein target per meal
-    const carbTarget = 50 * count;
-    const fatTarget = 20 * count;
-    const calDiff = ((sum.calories || 0) - (totalTarget || 0));
-    const pDiff = ((sum.protein || 0) - protTarget);
-    const cDiff = ((sum.carbs || 0) - carbTarget);
-    const fDiff = ((sum.fat || 0) - fatTarget);
-    return Math.sqrt(wcal * calDiff * calDiff + wprot * pDiff * pDiff + wcarb * cDiff * cDiff + wfat * fDiff * fDiff);
-  }
-  // default: closest to calories
-  return Math.abs((sum.calories || 0) - (totalTarget || 0));
+function generatePlan(items, { tags = [], count = 1, strategy = 'closest', target = null } = {}) {
+  const matching = items.filter(item => matchesTags(item, tags));
+  const pool = target === null ? matching : matching.filter(item => known(item.calories));
+  const size = Math.min(count, pool.length);
+  const chosen = rank(pool, size, strategy, target === null ? 600 * size : target);
+  let status = '';
+  if (!matching.length) status = 'No recipes match the selected tags.';
+  else if (!pool.length) status = 'Matching recipes don’t have per-serving calories for a calorie target.';
+  else if (size < count) status = 'Only ' + size + ' of ' + count + ' requested meals could be filled' +
+    (target === null ? ' with these tags.' : ' with these tags and known calories.');
+  return { chosen, totals: summarize(chosen), status };
 }
 
-document.addEventListener('DOMContentLoaded', async () => {
+const displayNumber = new Intl.NumberFormat('en-US', {maximumFractionDigits: 2});
+const formatNumber = (value, unit) => known(value) ? displayNumber.format(value) + unit : 'unknown';
+
+async function initializePlanner() {
+  const form = document.getElementById('planner-controls');
+  if (!form) return;
+  const tagList = document.getElementById('planner-tags-list');
+  const button = document.getElementById('planner-generate');
+  const input = document.getElementById('planner-calories');
+  const status = document.getElementById('planner-status');
+  const selections = document.getElementById('planner-list');
+  const totals = document.getElementById('planner-totals');
+
   try {
-    const data = await loadData();
-    const items = data.filter(i => i.section === 'recipes').map(i => ({
-      title: i.title,
-      url: i.url,
-      summary: i.summary,
-      tags: i.tags || [],
-      ...parseMacros(i.summary + ' ' + i.content)
+    const response = await fetch(form.dataset.indexUrl);
+    if (!response.ok) throw new Error('Meal data: HTTP ' + response.status);
+    const data = await response.json();
+    const items = data.filter(item => item.section === 'recipes').map(item => ({
+      title: item.title,
+      url: item.url,
+      tags: item.tags || [],
+      ...parseMacros(item.content, item.nutrition)
     }));
+    const tags = [...new Set(items.flatMap(item => item.tags))].sort();
 
-    // build tag list
-    const tagSet = new Set();
-    items.forEach(i => (i.tags || []).forEach(t => tagSet.add(t)));
-    const tags = Array.from(tagSet).sort();
-
-    const tagsContainer = document.getElementById('planner-tags-list');
-    if (!tagsContainer) {
-      console.warn('Meal planner: #planner-tags-list not found — aborting initialization');
-      return;
-    }
-    tags.forEach(t => {
+    for (const tag of tags) {
       const label = document.createElement('label');
       label.className = 'planner-tag';
-      const input = document.createElement('input');
-      input.type = 'checkbox';
-      input.value = t;
-      input.setAttribute('aria-checked', 'false');
-      label.appendChild(input);
-      const span = document.createElement('span');
-      span.textContent = ' ' + t;
-      label.appendChild(span);
-      tagsContainer.appendChild(label);
-    });
-
-    const generateBtn = document.getElementById('planner-generate');
-    if (!generateBtn) {
-      console.warn('Meal planner: #planner-generate button not found — planner controls unavailable');
-      return;
+      const check = document.createElement('input');
+      check.type = 'checkbox';
+      check.value = tag;
+      label.append(check, document.createTextNode(' ' + tag));
+      tagList.appendChild(label);
     }
-    generateBtn.addEventListener('click', () => {
-      const selected = Array.from(document.querySelectorAll('#planner-tags-list input[type=checkbox]:checked')).map(i => i.value);
-      const count = Number(document.getElementById('planner-count').value) || 1;
-      const strategy = (document.getElementById('planner-strategy').value) || 'closest';
-      const targetCaloriesInput = Number(document.getElementById('planner-calories').value) || 0;
+    button.disabled = false;
+    status.textContent = '';
 
-      let pool = items.filter(i => matchByTags(i, selected));
-
-      // If a calorie target is provided, prefer recipes that have calories defined
-      if (targetCaloriesInput > 0) {
-        pool = pool.filter(p => p.calories != null);
-      }
-
-      if (pool.length === 0) {
-        const list = document.getElementById('planner-list');
-        list.replaceChildren();
-        const item = document.createElement('li');
-        item.textContent = 'No recipes match the selected tags/filters.';
-        list.appendChild(item);
+    form.addEventListener('submit', event => {
+      event.preventDefault();
+      // Clear both panels before every attempt, including validation failures.
+      selections.replaceChildren();
+      totals.replaceChildren();
+      status.textContent = '';
+      input.removeAttribute('aria-invalid');
+      const target = parseTarget(input.value, input.validity.badInput);
+      if (target.error) {
+        status.textContent = target.error;
+        input.setAttribute('aria-invalid', 'true');
+        input.focus();
         return;
       }
+      const count = Number(document.getElementById('planner-count').value);
+      const strategy = document.getElementById('planner-strategy').value;
+      const selected = Array.from(tagList.querySelectorAll('input:checked'), el => el.value);
+      const plan = generatePlan(items, {tags: selected, count, strategy, target: target.value});
+      status.textContent = plan.status;
+      if (!plan.chosen.length) return;
 
-      // Determine total target calories (use provided total or default per-meal * count)
-      const perMealDefault = 600;
-      const totalTarget = targetCaloriesInput > 0 ? targetCaloriesInput : perMealDefault * count;
-
-      // limit pool by closeness to per-meal calories (reduce combinatorial explosion)
-      const perMealTarget = Math.max(50, Math.round(totalTarget / count));
-      pool.sort((a, b) => {
-        const aDiff = Math.abs((a.calories || perMealTarget) - perMealTarget);
-        const bDiff = Math.abs((b.calories || perMealTarget) - perMealTarget);
-        return aDiff - bDiff;
-      });
-      const MAX_POOL = 40;
-      const reduced = pool.slice(0, Math.min(MAX_POOL, pool.length));
-
-      // Generate combos and score them
-      const combos = combinations(reduced, count);
-      let best = null;
-      let bestScore = Infinity;
-      for (const combo of combos) {
-        const sum = sumMacros(combo);
-        const s = scoreComboByStrategy(sum, strategy, totalTarget, count);
-        if (s < bestScore) {
-          bestScore = s;
-          best = { combo, sum, score: s };
-        }
-      }
-
-      const chosen = best ? best.combo : [];
-
-      const list = document.getElementById('planner-list');
-      list.replaceChildren();
-      chosen.forEach(c => {
+      for (const item of plan.chosen) {
         const li = document.createElement('li');
         const link = document.createElement('a');
-        link.href = c.url;
-        link.textContent = c.title;
-        li.append(link, document.createTextNode(` - ${c.tags.join(', ')}`), document.createElement('br'));
-        li.append(document.createTextNode(`${c.calories || '-'} cal | ${c.protein || '-'}g P | ${c.carbs || '-'}g C | ${c.fat || '-'}g F`));
-        list.appendChild(li);
+        link.href = item.url;
+        link.textContent = item.title;
+        li.append(link, document.createTextNode(' - ' + item.tags.join(', ')), document.createElement('br'));
+        li.append(document.createTextNode(
+          'Calories: ' + formatNumber(item.calories, '') + ' | Protein: ' + formatNumber(item.protein, 'g') +
+          ' | Carbs: ' + formatNumber(item.carbs, 'g') + ' | Fat: ' + formatNumber(item.fat, 'g')
+        ));
+        selections.appendChild(li);
+      }
+
+      const labels = ['Calories', 'Protein', 'Carbs', 'Fat'];
+      const totalText = METRICS.map((key, i) => {
+        const {total, known: dataCount} = plan.totals[key];
+        const amount = formatNumber(total, i ? 'g' : '');
+        const partial = dataCount > 0 && dataCount < plan.chosen.length ?
+          ' (partial: ' + dataCount + ' of ' + plan.chosen.length + ' meals)' : '';
+        return labels[i] + ': ' + amount + partial;
       });
-
-      const totals = best ? best.sum : { calories: 0, protein: 0, carbs: 0, fat: 0 };
-      const totalsDiv = document.getElementById('planner-totals');
-      totalsDiv.textContent = `Calories: ${totals.calories} | Protein: ${totals.protein}g | Carbs: ${totals.carbs}g | Fat: ${totals.fat}g`;
-        // planner chosen recipes (shopping list removed)
+      totals.textContent = totalText.join(' | ');
+      if (!plan.status) status.textContent = plan.chosen.length + ' ' +
+        (plan.chosen.length === 1 ? 'meal selected.' : 'meals selected.');
     });
-
-    /* Shopping-list UI and helpers commented out per user request.
-    const shopWrapper = document.createElement('div');
-    shopWrapper.className = 'planner-shopping-wrapper';
-    shopWrapper.style.marginTop = '1rem';
-
-    const shopBtn = document.createElement('button');
-    shopBtn.id = 'planner-generate-list';
-    shopBtn.textContent = 'Generate Shopping List';
-    shopBtn.type = 'button';
-    shopBtn.style.marginRight = '0.5rem';
-    shopWrapper.appendChild(shopBtn);
-
-    const copyBtn = document.createElement('button');
-    copyBtn.id = 'planner-copy-list';
-    copyBtn.textContent = 'Copy';
-    copyBtn.type = 'button';
-    copyBtn.style.display = 'none';
-    shopWrapper.appendChild(copyBtn);
-
-    const shopArea = document.createElement('textarea');
-    shopArea.id = 'planner-shopping-area';
-    shopArea.rows = 8;
-    shopArea.style.width = '100%';
-    shopArea.style.marginTop = '0.5rem';
-    shopArea.placeholder = 'Shopping list will appear here...';
-    shopWrapper.appendChild(shopArea);
-
-    const plannerContainer = document.getElementById('planner-controls') || document.body;
-    plannerContainer.appendChild(shopWrapper);
-
-    function extractIngredients(text) {
-      if (!text) return [];
-      // find Ingredients ... Steps/Instructions or blank line
-      const m = text.match(/Ingredients[:\s]*\n([\s\S]*?)(?:\n\s*\n|\nSteps[:\s]|\nInstructions[:\s]|\nDirections[:\s]|$)/i);
-      let block = '';
-      if (m && m[1]) block = m[1];
-      else {
-        // try inline 'Ingredients' on single line
-        const n = text.match(/Ingredients[:\s]*([^\n]*?)((?:Steps|Instructions)|$)/i);
-        if (n && n[1]) block = n[1];
-      }
-      if (!block) return [];
-      // split lines or double-space separated items
-      let lines = block.split(/\n|\r|\s{2,}/).map(s => s.trim()).filter(Boolean);
-      // filter out headings like "Ingredients (4 Servings)"
-      lines = lines.filter(l => !/^Ingredients?/i.test(l) && !/^Servings?/i.test(l));
-      return lines;
-    }
-
-    function normalizeIngredient(line) {
-      let s = line.toLowerCase().trim();
-      // remove leading quantity and common units
-      s = s.replace(/^[\d\s\/.,-]+/, '');
-      s = s.replace(/^(?:\b(?:g|kg|tbsp|tablespoon|tablespoons|cup|cups|tsp|teaspoon|teaspoons|oz|ml|lb|lbs|pound|pounds)\b[\s,]*)+/i, '');
-      // collapse spaces
-      s = s.replace(/\s+/g, ' ').trim();
-      return s;
-    }
-
-    shopBtn.addEventListener('click', () => {
-      const chosen = (window.__planner_chosen) || [];
-      if (!chosen || chosen.length === 0) {
-        shopArea.value = 'No chosen recipes to build a shopping list from. Generate a plan first.';
-        copyBtn.style.display = 'none';
-        return;
-      }
-      const map = new Map();
-      chosen.forEach(item => {
-        const text = (item.summary || '') + '\n' + (item.content || '');
-        const ings = extractIngredients(text);
-        ings.forEach(orig => {
-          const norm = normalizeIngredient(orig) || orig.toLowerCase();
-          if (!map.has(norm)) map.set(norm, { examples: new Set(), count: 0 });
-          const entry = map.get(norm);
-          entry.examples.add(orig);
-          entry.count += 1;
-        });
-      });
-      if (map.size === 0) {
-        shopArea.value = 'No ingredients found in selected recipes.';
-        copyBtn.style.display = 'none';
-        return;
-      }
-      const lines = [];
-      for (const [norm, data] of map.entries()) {
-        const ex = Array.from(data.examples)[0];
-        const note = data.count > 1 ? ` (from ${data.count} recipes)` : '';
-        lines.push(`${ex}${note}`);
-      }
-      shopArea.value = lines.join('\n');
-      copyBtn.style.display = 'inline-block';
-    });
-
-    copyBtn.addEventListener('click', async () => {
-      try {
-        await navigator.clipboard.writeText(document.getElementById('planner-shopping-area').value);
-        copyBtn.textContent = 'Copied';
-        setTimeout(() => copyBtn.textContent = 'Copy', 2000);
-      } catch (e) {
-        console.error('copy failed', e);
-      }
-    });
-    */
-  } catch (e) {
-    console.error('meal planner error', e);
-    const main = document.getElementById('content') || document.body;
-    const p = document.createElement('p');
-    p.textContent = 'Failed to load meal data.';
-    main.appendChild(p);
+  } catch (error) {
+    status.textContent = 'Could not load meal data. Reload the page to try again.';
+    console.error('Meal planner:', error);
   }
-});
+}
+
+if (typeof document !== 'undefined') {
+  document.addEventListener('DOMContentLoaded', initializePlanner);
+}
+if (typeof module !== 'undefined' && module.exports) {
+  module.exports = {generatePlan, matchesTags, parseMacros, parseTarget, summarize};
+}

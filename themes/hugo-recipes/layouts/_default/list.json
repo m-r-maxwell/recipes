@@ -10,7 +10,8 @@
       "section": {{ .Section | jsonify }},
       "summary": {{ .Summary | plainify | jsonify }},
       "content": {{ .Plain | plainify | jsonify }},
-      "tags": {{ .Params.tags | jsonify }}
+      "tags": {{ .Params.tags | jsonify }},
+      "nutrition": {{ .Params.nutrition | jsonify }}
     }
   {{- end -}}
 {{- end -}}
