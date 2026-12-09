@@ -5,9 +5,13 @@ draft = false
 tags = ["Sausage","Dinner","Soup"]
 +++
 
-### Nutrition per serving (from the note)
+## Macros
 
-Calories: 533kcal | Carbohydrates: 23.8g | Protein: 18.6g | Fat: 41g | Cholesterol: 110.6mg
+**Per serving (from the original recipe):** Calories: 533kcal | Carbohydrates: 23.8g | Protein: 18.6g | Fat: 41g | Cholesterol: 110.6mg
+
+## Servings
+
+Total batch yield not specified.
 
 ## Ingredients
 

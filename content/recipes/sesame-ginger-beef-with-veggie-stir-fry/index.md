@@ -6,9 +6,13 @@ tags = ["Beef","Dinner"]
 servings = "4"
 +++
 
-**Servings:** 4
+## Macros
 
 520 Cals, 45g Protein, 34g Carbs, 22g Fat per meal
+
+## Servings
+
+4
 
 ## Ingredients
 

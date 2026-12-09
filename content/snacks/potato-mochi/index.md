@@ -5,13 +5,15 @@ draft = false
 tags = ["Snack","Japanese"]
 +++
 
-4 Large mochi:
+## Macros
 
-372 Calories | 16g Protein | 53g Carbs | 15g Fat
+**4 large mochi:** 372 Calories | 16g Protein | 53g Carbs | 15g Fat
 
-8 small mochi
+**8 small mochi:** 86 Calories | 8g Protein | 26.5g Carbs | 7.5g Fat
 
-86 Calories | 8g Protein | 26.5g Carbs | 7.5g Fat
+## Servings
+
+Makes 4 large or 8 small mochi.
 
 ## Ingredients
 

@@ -5,6 +5,26 @@ draft = false
 tags = ["Chicken","Dinner"]
 +++
 
+## Macros
+
+### Whole batch
+
+- Calories: ~1,600 kcal
+- Protein: ~116 g
+- Carbs: ~165 g
+- Fat: ~52 g
+
+### Half the batch
+
+- Calories: ~800 kcal
+- Protein: ~58 g
+- Carbs: ~83 g
+- Fat: ~26 g
+
+## Servings
+
+The original recipe gives nutrition for the whole batch and for half; it doesn’t specify a serving count.
+
 ## Ingredients
 
 - 500 g chicken thighs, chopped
@@ -36,19 +56,6 @@ tags = ["Chicken","Dinner"]
 8. Add the crispy chicken and toss everything together until coated in the sauce.
 9. Finish with a pinch of sesame seeds.
 
-## Macros (entire recipe)
-
-- Calories: ~1,600 kcal
-- Protein: ~116 g
-- Carbs: ~165 g
-- Fat: ~52 g
-
-## Macros (half the batch)
-
-- Calories: ~800 kcal
-- Protein: ~58 g
-- Carbs: ~83 g
-- Fat: ~26 g
 
 ## Notes
 

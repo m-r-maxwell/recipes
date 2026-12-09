@@ -5,7 +5,13 @@ draft = false
 tags = ["Beef","Dinner","Soup","Irish"]
 +++
 
+## Macros
+
 495 Cals, 43g Protein, 38g Carbs, 20g Fat per meal
+
+## Servings
+
+Not specified in the original recipe.
 
 ## Ingredients
 

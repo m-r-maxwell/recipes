@@ -6,9 +6,13 @@ tags = ["Snack","Gluten-Free"]
 servings = "4"
 +++
 
-**Servings:** 4
+## Macros
 
 **Per serving:** 210 Calories | 6g Protein | 25g Carbs | 10g Fat
+
+## Servings
+
+4
 
 ## Ingredients
 

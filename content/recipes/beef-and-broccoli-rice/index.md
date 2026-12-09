@@ -6,9 +6,13 @@ tags = ["Beef","Dinner","Rice Cooker"]
 servings = "4"
 +++
 
-**Servings:** 4
+## Macros
 
-Total Calories: 629 (4 servings: 157)
+**Per serving:** approximately 157 calories (629 for the batch). Protein, carbs, and fat weren’t provided.
+
+## Servings
+
+4
 
 ## Ingredients
 

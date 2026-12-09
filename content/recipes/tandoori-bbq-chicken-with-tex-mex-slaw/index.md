@@ -5,7 +5,13 @@ draft = false
 tags = ["Chicken","Dinner"]
 +++
 
+## Macros
+
 510 Cals, 47g Protein, 32g Carbs, 24g Fat per meal
+
+## Servings
+
+Not specified in the original recipe.
 
 ## Ingredients
 
