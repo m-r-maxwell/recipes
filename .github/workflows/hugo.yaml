@@ -57,7 +57,10 @@ jobs:
       - name: Setup Node.js
         uses: actions/setup-node@v4
         with:
-          node-version: '18'
+          node-version: '24'
+
+      - name: Run meal planner regression tests
+        run: node --test tests/meal-planner.test.cjs
 
       - name: Cache npm
         uses: actions/cache@v4
