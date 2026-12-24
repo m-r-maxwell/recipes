@@ -94,6 +94,9 @@ jobs:
             --gc \
             --minify \
             --baseURL "${{ steps.pages.outputs.base_url }}/"          
+      - name: Check generated recipe metadata
+        run: python3 tests/check_recipe_metadata.py public
+
       - name: Upload artifact
         uses: actions/upload-pages-artifact@v3
         with:
